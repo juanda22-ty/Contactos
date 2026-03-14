@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agenda Pro - Juan Rodriguez</title>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        :root {
+            --primary: #e67e22;
+            --secondary: #3498db;
+            --danger: #e74c3c;
+            --bg: #f4f7f6;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg);
+            color: #333;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+        }
+
+        .grid-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        input,
+        select {
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        .btn-main {
+            background: var(--primary);
+            color: white;
+            width: 100%;
+            margin-top: 15px;
+        }
+
+        .btn-main:hover {
+            background: #d35400;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th,
+        td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+
+        th {
+            background: #fafafa;
+            color: #666;
+        }
+
+        .badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .badge-familia {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .btn-action {
+            padding: 6px 10px;
+            font-size: 12px;
+            margin-right: 5px;
+            color: white;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="card">
+        <h2 id="form-title">Nuevo Contacto</h2>
+        <input type="hidden" id="contact-id">
+        <div class="grid-inputs">
+            <input type="text" id="nombre" placeholder="Nombre completo">
+            <input type="number" id="telefono" placeholder="Teléfono (mín. 10 dígitos)">
+            <input type="email" id="correo" placeholder="Correo electrónico">
+            <select id="categoria">
+                <option value="">Selecciona Categoría</option>
+                <option value="familia">Familia</option>
+                <option value="trabajo">Trabajo</option>
+                <option value="amigos">Amigos</option>
+            </select>
+        </div>
+        <button class="btn-main" id="btn-save" onclick="guardarContacto()">Guardar en Agenda</button>
+        <button id="btn-cancel" onclick="resetearFormulario()"
+            style="display:none; background:#95a5a6; width: 100%; margin-top: 5px; color: white;">Cancelar</button>
+    </div>
+
+    <div class="card">
+        <h3>Consultar Contactos</h3>
+        <div class="grid-inputs">
+            <input type="text" id="search-input" oninput="consultarYFiltrar()"
+                placeholder="Buscar por nombre o número...">
+            <select id="filter-categoria" onchange="consultarYFiltrar()">
+                <option value="todos">Todas las categorías</option>
+                <option value="familia">Familia</option>
+                <option value="trabajo">Trabajo</option>
+                <option value="amigos">Amigos</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="card" style="padding: 0; overflow: hidden;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Contacto</th>
+                    <th>Categoría</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="lista-body"></tbody>
+        </table>
+    </div>
+
+    <script>
+        // --- PERSISTENCIA ---
+        const obtenerContactos = () => JSON.parse(localStorage.getItem('contactos')) || [];
+        const guardarEnStorage = (lista) => localStorage.setItem('contactos', JSON.stringify(lista));
+
+        // --- GUARDAR / MODIFICAR ---
+        async function guardarContacto() {
+            const id = document.getElementById('contact-id').value;
+            const nombre = document.getElementById('nombre').value.trim();
+            const telefono = document.getElementById('telefono').value.trim();
+            const correo = document.getElementById('correo').value.trim();
+            const categoria = document.getElementById('categoria').value;
+
+            // Validaciones (Tus diamantes de decisión)
+
+            if (!nombre) {
+                Swal.fire('Campo nombre incompleto', 'Por favor escribe el nombre del contacto.', 'warning');
+                return
+            }
+
+            if (!telefono) {
+                Swal.fire('Campo telefono incompleto', 'Por favor escribe el telefono del contacto', 'warning');
+                return
+            }
+
+            if (telefono.length < 10) {
+                Swal.fire('Teléfono inválido', 'El número debe tener al menos 10 dígitos.', 'error');
+                return;
+            }
+
+            if (!correo) {
+                Swal.fire('Campo correo incompleto', 'Por favor escribe el correo del contacto', 'warning');
+                return
+            }
+
+            if (!correo.includes('@') || !correo.includes('.')) {
+                Swal.fire('Correo Inválido', 'El correo debe tener al menos un @ y un punto.', 'error');
+                return;
+            }
+
+            if (!categoria) {
+                Swal.fire('Categoria no seleccionada', 'Por favor selecciona la categoria a la que pertenece el contacto', 'warning');
+                return
+            }
+
+
+
+            let lista = obtenerContactos();
+
+            if (id) {
+                // MODIFICAR (Fase 2 de tu diagrama)
+                lista = lista.map(c => c.id == id ? { id: Number(id), nombre, telefono, correo, categoria } : c);
+                Swal.fire('¡Actualizado!', 'El contacto se ha modificado correctamente.', 'success');
+            } else {
+                // AGREGAR
+                if (lista.some(c => c.telefono === telefono)) {
+                    Swal.fire('Duplicado', 'Este número de teléfono ya está registrado.', 'info');
+                    return;
+                }
+                lista.push({ id: Date.now(), nombre, telefono, correo, categoria });
+                Swal.fire('¡Guardado!', 'Contacto añadido a la agenda.', 'success');
+            }
+
+            guardarEnStorage(lista);
+            resetearFormulario();
+            consultarYFiltrar();
+        }
+
+        // --- FILTRAR ---
+        function consultarYFiltrar() {
+            const busqueda = document.getElementById('search-input').value.toLowerCase();
+            const filtroCat = document.getElementById('filter-categoria').value;
+            const lista = obtenerContactos();
+
+            if (lista.length === 0) {
+                const body = document.getElementById('lista-body');
+                body.innerHTML = `
+            <tr>
+                <td colspan="4" style="text-align:center; padding: 20px; color: #666;">
+                    📭 <strong>Agenda vacía:</strong> No hay contactos registrados todavía.
+                </td>
+            </tr>
+        `;
+
+                return; 
+            }
+
+            const listaFiltrada = lista.filter(c => {
+                const matchBusqueda = c.nombre.toLowerCase().includes(busqueda) || c.telefono.includes(busqueda);
+                const matchCat = filtroCat === "todos" || c.categoria === filtroCat;
+                return matchBusqueda && matchCat;
+            });
+
+            renderizar(listaFiltrada);
+        }
+
+        // --- RENDERIZAR (El bucle de tu diagrama) ---
+        function renderizar(lista) {
+            const body = document.getElementById('lista-body');
+            body.innerHTML = "";
+
+            if (lista.length === 0) {
+                body.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:20px;">No se encontraron coincidencias</td></tr>`;
+                return;
+            }
+
+            lista.forEach(c => {
+                body.innerHTML += `
+                    <tr>
+                        <td><strong>${c.nombre}</strong><br><small>${c.correo}</small></td>
+                        <td>${c.telefono}</td>
+                        <td><span class="badge badge-familia">${c.categoria}</span></td>
+                        <td>
+                            <button class="btn-action" style="background:var(--secondary)" onclick="prepararEdicion(${c.id})">✏️</button>
+                            <button class="btn-action" style="background:var(--danger)" onclick="eliminarContacto(${c.id})">🗑️</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        // --- ELIMINAR ---
+        function eliminarContacto(id) {
+            Swal.fire({
+                title: '¿Estás seguro?',
+                text: "No podrás revertir esta acción",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#e74c3c',
+                cancelButtonColor: '#95a5a6',
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    let lista = obtenerContactos();
+                    lista = lista.filter(c => c.id !== id);
+                    guardarEnStorage(lista);
+                    consultarYFiltrar();
+                    Swal.fire('Eliminado', 'El contacto ha sido borrado.', 'success');
+                }
+            });
+        }
+
+        // --- PREPARAR EDICIÓN (Fase 1 de tu diagrama) ---
+        function prepararEdicion(id) {
+            const contacto = obtenerContactos().find(c => c.id === id);
+            if (contacto) {
+                document.getElementById('contact-id').value = contacto.id;
+                document.getElementById('nombre').value = contacto.nombre;
+                document.getElementById('telefono').value = contacto.telefono;
+                document.getElementById('correo').value = contacto.correo;
+                document.getElementById('categoria').value = contacto.categoria;
+
+                document.getElementById('form-title').innerText = "Editando Contacto";
+                document.getElementById('btn-save').innerText = "Guardar Cambios";
+                document.getElementById('btn-cancel').style.display = "block";
+                window.scrollTo(0, 0);
+            }
+        }
+
+        function resetearFormulario() {
+            document.getElementById('contact-id').value = "";
+            document.getElementById('nombre').value = "";
+            document.getElementById('telefono').value = "";
+            document.getElementById('correo').value = "";
+            document.getElementById('categoria').value = "";
+            document.getElementById('form-title').innerText = "Nuevo Contacto";
+            document.getElementById('btn-save').innerText = "Guardar en Agenda";
+            document.getElementById('btn-cancel').style.display = "none";
+        }
+
+        window.onload = consultarYFiltrar;
+    </script>
+</body>
+
+</html>
